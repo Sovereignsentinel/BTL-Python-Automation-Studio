@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 MODULE_PATH = Path(__file__).parents[1] / "01-data-cleaner" / "cleaner.py"
 SPEC = importlib.util.spec_from_file_location("cleaner", MODULE_PATH)
@@ -32,3 +33,23 @@ def test_rejects_invalid_and_missing_emails():
     assert len(cleaned) == 1
     assert len(rejected) == 2
     assert stats["invalid_emails"] == 2
+
+
+def test_disambiguates_duplicate_normalized_column_names():
+    source = pd.DataFrame([["first", "second"]], columns=["Full Name", "full-name"])
+    cleaned, _, _ = cleaner.clean_dataframe(source)
+    assert list(cleaned.columns) == ["full_name", "full_name_2"]
+
+
+def test_email_validation_requires_a_matching_column():
+    with pytest.raises(ValueError, match="no email"):
+        cleaner.clean_dataframe(pd.DataFrame({"Name": ["Ada"]}), validate_email=True)
+
+
+def test_supports_explicit_email_column():
+    source = pd.DataFrame({"Contact": ["ada@example.com", "bad"]})
+    cleaned, rejected, _ = cleaner.clean_dataframe(
+        source, validate_email=True, email_column="contact"
+    )
+    assert len(cleaned) == 1
+    assert len(rejected) == 1
