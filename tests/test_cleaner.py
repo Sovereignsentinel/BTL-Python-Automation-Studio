@@ -18,13 +18,22 @@ def test_normalizes_columns_and_trims_text():
     assert cleaned.iloc[0]["full_name"] == "Ada Lovelace"
     assert rejected.empty
     assert stats["rows_written"] == 1
+    assert stats["rows_accounted_for"] == stats["rows_read"]
 
 
-def test_removes_duplicates():
+def test_duplicates_are_preserved_by_default():
     source = pd.DataFrame({"Name": ["Ada", "Ada"], "City": ["London", "London"]})
     cleaned, _, stats = cleaner.clean_dataframe(source)
+    assert len(cleaned) == 2
+    assert stats["duplicates_removed"] == 0
+
+
+def test_deduplication_is_explicit_and_reconciled():
+    source = pd.DataFrame({"Name": ["Ada", "Ada"], "City": ["London", "London"]})
+    cleaned, _, stats = cleaner.clean_dataframe(source, deduplicate=True)
     assert len(cleaned) == 1
     assert stats["duplicates_removed"] == 1
+    assert stats["rows_accounted_for"] == 2
 
 
 def test_rejects_invalid_and_missing_emails():
@@ -36,20 +45,40 @@ def test_rejects_invalid_and_missing_emails():
 
 
 def test_disambiguates_duplicate_normalized_column_names():
-    source = pd.DataFrame([["first", "second"]], columns=["Full Name", "full-name"])
+    source = pd.DataFrame([["first", "second", "third"]], columns=["Full Name", "full-name", "full_name_2"])
     cleaned, _, _ = cleaner.clean_dataframe(source)
-    assert list(cleaned.columns) == ["full_name", "full_name_2"]
+    assert list(cleaned.columns) == ["full_name", "full_name_2", "full_name_2_2"]
 
 
 def test_email_validation_requires_a_matching_column():
-    with pytest.raises(ValueError, match="no email"):
+    with pytest.raises(ValueError, match="no matching column"):
         cleaner.clean_dataframe(pd.DataFrame({"Name": ["Ada"]}), validate_email=True)
 
 
 def test_supports_explicit_email_column():
-    source = pd.DataFrame({"Contact": ["ada@example.com", "bad"]})
-    cleaned, rejected, _ = cleaner.clean_dataframe(
-        source, validate_email=True, email_column="contact"
-    )
+    source = pd.DataFrame({"Contact Email": ["ada@example.com", "bad"]})
+    cleaned, rejected, _ = cleaner.clean_dataframe(source, validate_email=True, email_column="Contact Email")
     assert len(cleaned) == 1
     assert len(rejected) == 1
+
+
+def test_formula_like_values_are_escaped():
+    assert cleaner._safe_cell("=1+1") == "'=1+1"
+    assert cleaner._safe_cell("  @SUM(A1:A2)") == "'  @SUM(A1:A2)"
+    assert cleaner._safe_cell("ordinary text") == "ordinary text"
+
+
+def test_export_refuses_overwrite_unless_requested(tmp_path):
+    output = tmp_path / "existing.csv"
+    output.write_text("old", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        cleaner.write_output(pd.DataFrame({"a": [1]}), output)
+    cleaner.write_output(pd.DataFrame({"a": [1]}), output, overwrite=True)
+    assert output.read_text(encoding="utf-8-sig").splitlines() == ["a", "1"]
+
+
+def test_original_dataframe_is_not_mutated():
+    source = pd.DataFrame({"Name": [" Ada "]})
+    before = source.copy(deep=True)
+    cleaner.clean_dataframe(source)
+    pd.testing.assert_frame_equal(source, before)
