@@ -39,8 +39,9 @@ def clean_dataframe(
 
     rejected = pd.DataFrame(columns=frame.columns)
     invalid_emails = 0
-    if validate_email and "email" in frame.columns:
-        email_values = frame["email"].fillna("").astype(str)
+    email_column = next((name for name in ("email", "email_address") if name in frame.columns), None)
+    if validate_email and email_column:
+        email_values = frame[email_column].fillna("").astype(str)
         valid_mask = email_values.map(lambda value: bool(EMAIL_PATTERN.fullmatch(value)))
         rejected = frame.loc[~valid_mask].copy()
         invalid_emails = len(rejected)
