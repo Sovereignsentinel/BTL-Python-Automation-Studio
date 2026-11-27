@@ -29,6 +29,11 @@ class FakeResponse:
         return None
 
 
+@pytest.fixture
+def allow_test_host(monkeypatch):
+    monkeypatch.setattr(scraper, "is_public_host", lambda _host: True)
+
+
 class FakeSession:
     def __init__(self, pages):
         self.pages = pages
@@ -43,7 +48,7 @@ class FakeSession:
         return None
 
 
-def test_extracts_selected_fields():
+def test_extracts_selected_fields(allow_test_host):
     session = FakeSession({"https://example.com/": '<h1>Example title</h1><span class="price">$10</span>'})
     rows, _, _ = scraper.extract_page(
         session, "https://example.com/", {"title": "h1", "price": ".price"}, 10
@@ -52,7 +57,7 @@ def test_extracts_selected_fields():
     assert rows[0]["price"] == "$10"
 
 
-def test_extracts_multiple_repeating_items_on_one_page():
+def test_extracts_multiple_repeating_items_on_one_page(allow_test_host):
     html = '<article class="product"><h3>Book A</h3></article><article class="product"><h3>Book B</h3></article>'
     session = FakeSession({"https://example.com/": html})
     rows, _, _ = scraper.extract_page(
@@ -61,7 +66,7 @@ def test_extracts_multiple_repeating_items_on_one_page():
     assert [row["title"] for row in rows] == ["Book A", "Book B"]
 
 
-def test_preserves_records_with_identical_selected_values(monkeypatch):
+def test_preserves_records_with_identical_selected_values(monkeypatch, allow_test_host):
     html = '<article class="product"><h3>Same</h3></article><article class="product"><h3>Same</h3></article>'
     session = FakeSession({"https://example.com/": html})
     monkeypatch.setattr(scraper.requests, "Session", lambda: session)
@@ -95,14 +100,14 @@ def test_requires_minimum_delay():
         scraper.scrape("https://example.com/", {"title": "h1"}, delay=0.2)
 
 
-def test_rejects_cross_domain_pagination(monkeypatch):
+def test_rejects_cross_domain_pagination(monkeypatch, allow_test_host):
     pages = {"https://example.com/": '<a class="next" href="https://other.example/two">Next</a>'}
     monkeypatch.setattr(scraper.requests, "Session", lambda: FakeSession(pages))
     with pytest.raises(ValueError, match="Cross-domain pagination"):
         scraper.scrape("https://example.com/", {"title": "h1"}, "a.next", max_pages=2)
 
 
-def test_rejects_empty_item_selector():
+def test_rejects_empty_item_selector(allow_test_host):
     session = FakeSession({"https://example.com/": "<html><body>nothing here</body></html>"})
     with pytest.raises(ValueError, match="No records matched"):
         scraper.extract_page(session, "https://example.com/", {"title": "h1"}, 10, "article.card")
