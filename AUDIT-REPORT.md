@@ -38,3 +38,9 @@ Review of the repository scripts, tests and customer documentation. This is a co
 ## Release decision
 
 **Conditional pass for portfolio demonstration; not approved for unattended production processing yet.** The safer defaults and expanded regression coverage improve both projects. Complete the remaining production gates before promising enterprise-grade handling, uptime or security.
+
+## Verification feedback and corrective follow-up
+
+The first Codespaces run exposed a double-escaped email regular expression that rejected every address. This has been corrected to use whitespace-aware matching. The scraper's DNS unit test was also masked by a global test fixture that replaced the DNS validator; the fixture is now scoped only to tests using mocked HTTP responses, allowing the private-address test to exercise the real validator. The live Books to Scrape sample completed three pages and returned 60 records in the user's run.
+
+**Re-run status:** corrective commits have been pushed, but the full suite has not yet been rerun after these fixes. Do not treat the audit as fully verified until the updated suite and cleaner sample report pass in Codespaces.
