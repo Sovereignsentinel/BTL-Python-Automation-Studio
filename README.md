@@ -4,53 +4,51 @@ A practical portfolio of Python automations for business data, public-web resear
 
 **Owner:** BTL RECORDS PTY LTD  
 **Development:** GitHub Codespaces  
-**Language:** Python 3.12
+**Language:** Python 3.12+
 
 ## Portfolio projects
 
 | Project | Status | What it demonstrates |
 |---|---|---|
-| 01 — Data Cleaner | In progress | CSV/Excel ingestion, normalization, duplicate removal, validation, and audit summaries |
-| 02 — Public Website Extractor | Planned | Respectful extraction of publicly accessible pages with throttling and structured exports |
-| 03 — Monitoring & Reports | Planned | Snapshot comparison, change detection, and scheduled business reports |
+| 01 — Data Cleaner | Built; tests passed in Codespaces | CSV/Excel ingestion, normalization, duplicate removal, validation, and audit summaries |
+| 02 — Public Website Extractor | Built; awaiting Codespaces tests | CSS-selector extraction, pagination, deduplication, request throttling, and CSV export |
+| 03 — Monitoring & Reports | Planned | Snapshot comparison, change detection, and business reports |
 
 ## Project 01 — Data Cleaner
 
-Cleans messy CSV or Excel files and produces a normalized output, a rejected-records file when email validation is enabled, and a JSON processing summary.
-
-### Run in Codespaces
-
-Open the repository, select **Code → Codespaces**, and create or reopen a codespace. The repository's dev-container configuration installs dependencies when the environment is created.
-
-In the terminal:
+Cleans messy CSV or Excel files and produces normalized output, a rejected-records file when email validation is enabled, and a JSON processing summary.
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pytest
 python 01-data-cleaner/cleaner.py sample-data/messy_customers.csv --output-dir output --validate-email
 ```
 
 Supported input: CSV, XLSX, XLS. Output format follows the input extension (CSV or XLSX).
 
-### Generated files
+## Project 02 — Public Website Data Extractor
 
-- `output/messy_customers_cleaned.csv`
-- `output/messy_customers_rejected.csv`
-- `output/messy_customers_summary.json`
+Extracts selected fields from publicly accessible HTML pages. It supports CSS selectors, optional next-page navigation, duplicate-record removal, configurable page limits, request delays, and CSV output.
+
+See [Project 02 instructions](02-website-scraper/README.md) for the complete command and options.
+
+## Run tests in Codespaces
+
+```bash
+python -m pip install -r requirements.txt
+python -m pytest -v
+```
 
 ## Project principles
 
 - Use synthetic sample data only; never commit client or personal data.
-- Respect website terms, robots policies, rate limits, and applicable privacy laws.
-- Do not bypass logins, paywalls, CAPTCHAs, or other access controls.
+- Respect website terms, robots.txt policies, rate limits, and applicable privacy laws.
+- Do not bypass logins, paywalls, CAPTCHAs, rate limits, or other access controls.
 - Keep scripts reproducible, documented, and testable.
 
 ## Roadmap
 
-1. Finish and test the Data Cleaner.
-2. Add configurable public-page extraction with CSV/Excel export.
-3. Add recurring monitoring and report generation.
-4. Publish concise demos and service descriptions after the projects are tested.
+1. Complete Project 02 testing and refine it.
+2. Build Project 03 monitoring and report generation.
+3. Publish concise demos and service descriptions after all projects are tested.
 
 ## License
 
