@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-EMAIL_PATTERN = re.compile(r"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 SUPPORTED_INPUTS = {".csv", ".xlsx", ".xls"}
 SUPPORTED_OUTPUTS = {".csv", ".xlsx"}
 
