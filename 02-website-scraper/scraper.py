@@ -74,10 +74,17 @@ def _get_public_response(session: requests.Session, url: str, timeout: int, allo
         if "html" not in content_type:
             response.close()
             raise ValueError(f"Expected HTML, received {content_type or 'unknown content type'}.")
-        content = response.content
-        if len(content) > MAX_RESPONSE_BYTES:
-            response.close()
-            raise ValueError(f"Page exceeds the {MAX_RESPONSE_BYTES // (1024 * 1024)} MB response limit.")
+        chunks = []
+        total_bytes = 0
+        for chunk in response.iter_content(chunk_size=64 * 1024):
+            if not chunk:
+                continue
+            total_bytes += len(chunk)
+            if total_bytes > MAX_RESPONSE_BYTES:
+                response.close()
+                raise ValueError(f"Page exceeds the {MAX_RESPONSE_BYTES // (1024 * 1024)} MB response limit.")
+            chunks.append(chunk)
+        content = b"".join(chunks)
         response._btl_text = content.decode(response.encoding or "utf-8", errors="replace")
         return response
     raise ValueError("Too many redirects.")
