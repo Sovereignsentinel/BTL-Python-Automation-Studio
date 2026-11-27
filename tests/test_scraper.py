@@ -22,6 +22,9 @@ class FakeResponse:
     def raise_for_status(self):
         return None
 
+    def iter_content(self, chunk_size=65536):
+        yield self.content
+
     def close(self):
         return None
 
