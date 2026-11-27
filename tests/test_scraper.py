@@ -43,11 +43,6 @@ class FakeSession:
         return None
 
 
-@pytest.fixture(autouse=True)
-def allow_test_host(monkeypatch):
-    monkeypatch.setattr(scraper, "is_public_host", lambda _host: True)
-
-
 def test_extracts_selected_fields():
     session = FakeSession({"https://example.com/": '<h1>Example title</h1><span class="price">$10</span>'})
     rows, _, _ = scraper.extract_page(
