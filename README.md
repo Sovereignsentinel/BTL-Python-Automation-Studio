@@ -10,25 +10,25 @@ A practical portfolio of Python automations for business data, public-web resear
 
 | Project | Status | What it demonstrates |
 |---|---|---|
-| 01 — Data Cleaner | Built; tests passed in Codespaces | CSV/Excel ingestion, normalization, duplicate removal, validation, and audit summaries |
-| 02 — Public Website Extractor | Built; awaiting Codespaces tests | CSS-selector extraction, pagination, deduplication, request throttling, and CSV export |
+| 01 — Data Cleaner | Built; expanded test coverage | CSV/Excel ingestion, column normalization, duplicate removal, email validation, rejected records, and audit summaries |
+| 02 — Public Website Extractor | Built; expanded test coverage | Repeating-card extraction, CSS selectors, pagination, cross-page deduplication, throttling, and CSV/XLSX export |
 | 03 — Monitoring & Reports | Planned | Snapshot comparison, change detection, and business reports |
 
 ## Project 01 — Data Cleaner
 
-Cleans messy CSV or Excel files and produces normalized output, a rejected-records file when email validation is enabled, and a JSON processing summary.
+Cleans messy CSV or Excel files and produces normalized output, an optional rejected-records file, and a JSON processing summary.
 
 ```bash
 python 01-data-cleaner/cleaner.py sample-data/messy_customers.csv --output-dir output --validate-email
 ```
 
-Supported input: CSV, XLSX, XLS. Output format follows the input extension (CSV or XLSX).
+Supported input: CSV, XLSX, XLS. Output: CSV or XLSX. Use `--output-format xlsx` or `--output-format csv` to override the default. If the source has a differently named email field, specify it with `--email-column contact_email` (use the normalized snake_case column name).
 
 ## Project 02 — Public Website Data Extractor
 
-Extracts selected fields from publicly accessible HTML pages. It supports CSS selectors, optional next-page navigation, duplicate-record removal, configurable page limits, request delays, and CSV output.
+Extracts multiple repeated records from publicly accessible HTML pages. Supports CSS selectors scoped to each card, optional pagination, cross-page deduplication, request delays, and CSV/XLSX output.
 
-See [Project 02 instructions](02-website-scraper/README.md) for the complete command and options.
+See [Project 02 instructions](02-website-scraper/README.md) for a complete example.
 
 ## Run tests in Codespaces
 
@@ -46,7 +46,7 @@ python -m pytest -v
 
 ## Roadmap
 
-1. Complete Project 02 testing and refine it.
+1. Verify Projects 01 and 02 with the full test suite and sample runs.
 2. Build Project 03 monitoring and report generation.
 3. Publish concise demos and service descriptions after all projects are tested.
 
