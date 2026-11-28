@@ -88,9 +88,11 @@ def test_rejects_embedded_credentials():
 
 
 def test_rejects_non_public_dns(monkeypatch):
-    monkeypatch.setattr(scraper.socket, "getaddrinfo", lambda *args, **kwargs: [
-        (2, 1, 6, "", ("127.0.0.1", 0))
-    ])
+    # Simulate a DNS response containing a loopback address.
+    answers = [
+        (scraper.socket.AF_INET, scraper.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0))
+    ]
+    monkeypatch.setattr(scraper.socket, "getaddrinfo", lambda *args, **kwargs: answers)
     with pytest.raises(ValueError, match="non-public"):
         scraper.is_public_host("localhost")
 
