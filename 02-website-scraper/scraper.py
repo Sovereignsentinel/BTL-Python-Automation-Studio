@@ -5,7 +5,9 @@ import argparse
 import csv
 import ipaddress
 import json
+import os
 import socket
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -203,19 +205,39 @@ def save_results(rows: list[dict[str, str]], output: Path, overwrite: bool = Fal
     output.parent.mkdir(parents=True, exist_ok=True)
     columns = list(rows[0])
     safe_rows = [{key: _safe_cell(value) for key, value in row.items()} for row in rows]
-    if output.suffix.lower() == ".csv":
-        with output.open("w", newline="", encoding="utf-8-sig") as handle:
-            writer = csv.DictWriter(handle, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(safe_rows)
-    else:
-        workbook = Workbook()
-        sheet = workbook.active
-        sheet.title = "Scraped Data"
-        sheet.append(columns)
-        for row in safe_rows:
-            sheet.append([row.get(column, "") for column in columns])
-        workbook.save(output)
+
+    # Stage the complete export beside its destination, then publish it atomically.
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{output.stem}.", suffix=output.suffix, dir=output.parent
+    )
+    os.close(descriptor)
+    temporary_path = Path(temporary_name)
+    try:
+        if output.suffix.lower() == ".csv":
+            with temporary_path.open("w", newline="", encoding="utf-8-sig") as handle:
+                writer = csv.DictWriter(handle, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(safe_rows)
+                handle.flush()
+                os.fsync(handle.fileno())
+        else:
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Scraped Data"
+            sheet.append(columns)
+            for row in safe_rows:
+                sheet.append([row.get(column, "") for column in columns])
+            workbook.save(temporary_path)
+
+        if overwrite:
+            os.replace(temporary_path, output)
+        else:
+            # Hard-link creation is atomic and fails if another process created output.
+            os.link(temporary_path, output)
+            temporary_path.unlink()
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
 
 
 def main() -> None:
