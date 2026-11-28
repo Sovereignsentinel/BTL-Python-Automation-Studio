@@ -133,6 +133,27 @@ def test_formula_like_export_values_are_escaped(tmp_path):
     assert "'=1+1" in output.read_text(encoding="utf-8-sig")
 
 
+def test_failed_export_does_not_publish_partial_file(tmp_path, monkeypatch):
+    output = tmp_path / "interrupted.csv"
+
+    class BrokenWriter:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def writeheader(self):
+            pass
+
+        def writerows(self, rows):
+            raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(scraper.csv, "DictWriter", BrokenWriter)
+    with pytest.raises(OSError, match="simulated disk failure"):
+        scraper.save_results([{"title": "Book"}], output)
+
+    assert not output.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_export_refuses_overwrite(tmp_path):
     output = tmp_path / "data.csv"
     output.write_text("old", encoding="utf-8")
