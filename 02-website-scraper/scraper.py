@@ -30,6 +30,14 @@ def validate_url(url: str) -> str:
     return url
 
 
+def is_public_ip(address: str) -> bool:
+    """Return whether an IP address is globally routable."""
+    try:
+        return ipaddress.ip_address(address.split("%")[0]).is_global
+    except ValueError:
+        return False
+
+
 def is_public_host(hostname: str) -> bool:
     """Reject localhost and any DNS answer that is not globally routable."""
     try:
@@ -39,8 +47,7 @@ def is_public_host(hostname: str) -> bool:
     if not answers:
         raise ValueError(f"Website host did not resolve: {hostname}")
     for answer in answers:
-        address = ipaddress.ip_address(answer[4][0].split("%")[0])
-        if not address.is_global:
+        if not is_public_ip(answer[4][0]):
             raise ValueError(f"Website host resolves to a non-public address: {hostname}")
     return True
 
