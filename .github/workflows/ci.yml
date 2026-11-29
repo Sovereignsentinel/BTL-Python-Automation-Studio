@@ -1,0 +1,56 @@
+name: BTL Automation Studio CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile application
+        run: python -m compileall -q app.py 01-data-cleaner 02-website-scraper
+
+      - name: Run test suite
+        run: python -m pytest -q
+
+      - name: Verify application health route
+        env:
+          APP_USERNAME: ci-operator
+          APP_PASSWORD: ci-test-password
+          APP_SECRET_KEY: ci-only-secret-key
+        run: |
+          python -c "from app import create_app; c=create_app({'TESTING': True, 'DB_PATH': '/tmp/btl-ci.sqlite3', 'JOBS_DIR': '/tmp/btl-ci-jobs', 'AUTH_USERNAME': 'ci-operator', 'AUTH_PASSWORD': 'ci-test-password'}).test_client(); r=c.get('/healthz'); assert r.status_code == 200 and r.get_json()['status'] == 'ok'; print('Health route OK')"
+
+      - name: Package application
+        run: |
+          mkdir -p dist
+          zip -r dist/btl-automation-studio.zip app.py requirements.txt README.md LICENSE 01-data-cleaner 02-website-scraper -x '*/__pycache__/*' '*/.pytest_cache/*'
+
+      - name: Upload application artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: btl-automation-studio
+          path: dist/btl-automation-studio.zip
+          if-no-files-found: error
+          retention-days: 14
