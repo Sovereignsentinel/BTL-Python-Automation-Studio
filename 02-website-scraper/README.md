@@ -1,48 +1,48 @@
 # Project 02 — Public Website Data Extractor
 
-A configurable command-line scraper for publicly accessible HTML pages. It extracts **multiple repeated records per page**, follows optional pagination, removes duplicate records across pages, and exports CSV or Excel.
+A configurable command-line tool for collecting records from authorised public HTML pages. It extracts repeated cards, supports same-domain pagination, and exports CSV/XLSX.
 
 ## Setup
-
-From the repository root:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-## Example: extract every product card
-
-This example targets the public Books to Scrape demo site:
+## Example
 
 ```bash
 python 02-website-scraper/scraper.py https://books.toscrape.com/ \
   --item-selector 'article.product_pod' \
-  --field 'title=h3 a' \
-  --field 'price=.price_color' \
+  --field 'title=h3 a' --field 'price=.price_color' \
   --field 'availability=.availability' \
-  --next-page 'li.next a' \
-  --max-pages 3 \
-  --delay 1.5 \
+  --next-page 'li.next a' --max-pages 3 --delay 1.5 \
   --output output/books_sample.xlsx
 ```
 
-- `--item-selector` identifies each repeated card or record.
-- Each `--field NAME=CSS_SELECTOR` is evaluated inside each matching item.
-- `--next-page` optionally identifies the next-page link.
-- `--max-pages` limits the number of pages visited.
-- `--delay` controls the wait between pages (minimum one second).
-- `--output` accepts `.csv` or `.xlsx`.
-- Every record includes its source page URL.
+- `--item-selector`: CSS selector for each repeated card.
+- `--field NAME=CSS_SELECTOR`: field selector scoped inside each card.
+- `--next-page`: selector for a same-domain next-page link.
+- `--max-pages`: maximum pages, 1–100.
+- `--delay`: wait between pages, at least one second.
+- `--timeout`: per-request timeout, 1–120 seconds.
+- `--output`: CSV or XLSX destination.
+- `--overwrite`: explicitly allow replacing an existing output.
 
-Without `--item-selector`, the tool runs in page-level mode and returns one row per page.
+Each record includes its source page URL. Identical-looking records are retained because selected fields may not uniquely identify a real-world record.
 
-## Safety and responsible use
+## Safety controls and limits
 
-- Use only publicly accessible pages you are authorised to collect.
-- Read and follow the website's terms and robots.txt policy.
-- Keep the delay at one second or more; use a longer delay when the site requests it.
-- Collect only data needed for a legitimate purpose; avoid personal or sensitive data.
-- Do not bypass logins, paywalls, CAPTCHAs, rate limits, or other access controls.
-- Stop if the site owner objects or the server returns repeated errors.
+- Only HTTP/HTTPS URLs on standard ports are accepted; embedded URL credentials are rejected.
+- DNS answers must be globally routable; localhost/private destinations are rejected.
+- Redirects are followed manually, limited, and constrained to the starting hostname.
+- Pagination is constrained to the starting hostname.
+- Response size is capped at 5 MB and page count at 100.
+- Spreadsheet formula-like text is escaped in exports.
+- Empty extraction is treated as an error, not a successful blank report.
+- Existing output files are not overwritten unless `--overwrite` is supplied.
 
-The tool does not attempt to evade access controls. Always confirm that your intended use is lawful and permitted.
+## Responsible use
+
+Use only websites and data you are authorised to access. Review site terms, robots.txt policy, privacy requirements and rate limits before collection. The script does not automatically enforce robots.txt and does not bypass logins, paywalls, CAPTCHAs, rate limits or other access controls. Avoid personal/sensitive data unless the collection is lawful, necessary and explicitly scoped. Stop if access is denied or the site owner objects.
+
+DNS checks are a defence-in-depth measure, not a complete SSRF boundary: DNS rebinding remains a risk when a client resolves the hostname again during connection. Hosted multi-customer deployments require network-level outbound filtering and a customer-approved hostname allowlist.
