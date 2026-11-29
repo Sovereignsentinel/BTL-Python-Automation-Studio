@@ -45,21 +45,47 @@ def test_rejects_invalid_and_missing_emails():
 
 
 def test_disambiguates_duplicate_normalized_column_names():
-    source = pd.DataFrame([["first", "second", "third"]], columns=["Full Name", "full-name", "full_name_2"])
+    source = pd.DataFrame(
+        [["first", "second", "third"]],
+        columns=["Full Name", "full-name", "full_name_2"],
+    )
     cleaned, _, _ = cleaner.clean_dataframe(source)
     assert list(cleaned.columns) == ["full_name", "full_name_2", "full_name_2_2"]
 
 
 def test_email_validation_requires_a_matching_column():
     with pytest.raises(ValueError, match="no matching column"):
-        cleaner.clean_dataframe(pd.DataFrame({"Name": ["Ada"]}), validate_email=True)
+        cleaner.clean_dataframe(
+            pd.DataFrame({"Name": ["Ada"]}),
+            validate_email=True,
+        )
 
 
 def test_supports_explicit_email_column():
     source = pd.DataFrame({"Contact Email": ["ada@example.com", "bad"]})
-    cleaned, rejected, _ = cleaner.clean_dataframe(source, validate_email=True, email_column="Contact Email")
+    cleaned, rejected, _ = cleaner.clean_dataframe(
+        source,
+        validate_email=True,
+        email_column="Contact Email",
+    )
     assert len(cleaned) == 1
     assert len(rejected) == 1
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["ada@example.com", "grace.hopper@navy.mil"],
+)
+def test_accepts_valid_email_formats(email):
+    assert cleaner.EMAIL_PATTERN.fullmatch(email)
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["ada@exampleXcom", "ada@@example.com", "ada @example.com"],
+)
+def test_rejects_malformed_email_formats(email):
+    assert cleaner.EMAIL_PATTERN.fullmatch(email) is None
 
 
 def test_formula_like_values_are_escaped():
@@ -71,8 +97,10 @@ def test_formula_like_values_are_escaped():
 def test_export_refuses_overwrite_unless_requested(tmp_path):
     output = tmp_path / "existing.csv"
     output.write_text("old", encoding="utf-8")
+
     with pytest.raises(FileExistsError):
         cleaner.write_output(pd.DataFrame({"a": [1]}), output)
+
     cleaner.write_output(pd.DataFrame({"a": [1]}), output, overwrite=True)
     assert output.read_text(encoding="utf-8-sig").splitlines() == ["a", "1"]
 
@@ -80,5 +108,7 @@ def test_export_refuses_overwrite_unless_requested(tmp_path):
 def test_original_dataframe_is_not_mutated():
     source = pd.DataFrame({"Name": [" Ada "]})
     before = source.copy(deep=True)
+
     cleaner.clean_dataframe(source)
+
     pd.testing.assert_frame_equal(source, before)
