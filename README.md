@@ -1,39 +1,66 @@
 # BTL Python Automation Studio
 
-A reproducible portfolio of Python automations for business data, authorised public-web research, and recurring reporting.
+A monitorable web application bringing two independent Python automation engines together under one operator dashboard.
 
 **Owner:** BTL RECORDS PTY LTD  
 **Runtime:** Python 3.12+  
 **Development:** GitHub Codespaces
 
-## Portfolio
+## Application
 
-| Project | Purpose | Release status |
-|---|---|---|
-| 01 — Data Cleaner | CSV/Excel cleaning with reconciled row counts and rejected-row reporting | Hardening branch; expanded tests |
-| 02 — Public Website Extractor | Authorised public HTML extraction with conservative network controls | Hardening branch; expanded tests |
-| 03 — Monitoring & Reports | Planned: scheduled checks, snapshots, change detection and customer reports | Not started |
+The web dashboard provides:
+- Separate Data Cleaner and Public Website Extractor workflows.
+- Background job execution so a submitted task does not hold the browser request open.
+- Live dashboard polling for queued, running, completed and failed jobs.
+- SQLite-backed job history, timestamps, durations, result summaries and execution logs.
+- Per-job output folders and controlled downloads.
+- HTTP Basic Authentication for operator routes and CSRF tokens for form submissions.
+- A public `/healthz` endpoint for hosting health checks.
 
-## Setup
+This is the first single-operator application milestone. It is not yet a multi-tenant SaaS service or approved for unattended production workloads.
+
+## Setup and run in Codespaces
+
+Install dependencies and run the tests:
 
 ```bash
 python -m pip install -r requirements.txt
-python -m pytest -v
+python -m pytest -q
 ```
 
-Run commands from the repository root.
+Configure credentials before starting the app. Use your own strong values; do not commit them:
 
-## Project 01 — Data Cleaner
+```bash
+export APP_USERNAME="operator"
+export APP_PASSWORD="replace-with-a-long-unique-password"
+export APP_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+```
+
+Start the web server:
+
+```bash
+flask --app app run --host 0.0.0.0 --port 5000
+```
+
+Open port 5000 in the Codespaces Ports panel. The browser will request the operator username and password.
+
+For persistent storage, set `BTL_DATA_DIR` to a durable writable directory. The default is the local `instance/` directory. The database and per-job input/output files are stored there.
+
+## Data Cleaner
+
+Accepts CSV, XLSX and XLS uploads. Optional controls enable email syntax validation and exact-row deduplication. The job detail page provides the cleaned file, rejected rows when email validation is enabled, JSON summary, run duration and execution log.
+
+## Public Website Extractor
+
+Accepts a public HTTP/HTTPS URL, CSS selectors and a page limit. Provide one field per line using `name=CSS_SELECTOR`. Collection must be authorised. Review site terms, robots.txt, privacy obligations and rate limits. The scraper does not bypass authentication, paywalls, CAPTCHAs or access controls. Its DNS checks are not a complete SSRF boundary; hosted deployments still require network-level outbound filtering and an approved-host policy.
+
+## Existing command-line tools
+
+The original independent engines remain available:
 
 ```bash
 python 01-data-cleaner/cleaner.py sample-data/messy_customers.csv --output-dir output --validate-email
 ```
-
-Outputs: cleaned CSV, rejected CSV and JSON summary. Input is read-only. Exact duplicate removal is **off by default** to avoid silently discarding legitimate repeated transactions or contacts. Enable it deliberately with `--deduplicate`. Email validation is a syntax check, not mailbox verification. Formula-like text is escaped in exports. Existing output files are not overwritten unless `--overwrite` is supplied.
-
-Useful options: `--email-column "Contact Email"`, `--output-format xlsx`, `--deduplicate`, and `--overwrite`.
-
-## Project 02 — Public Website Extractor
 
 ```bash
 python 02-website-scraper/scraper.py https://books.toscrape.com/ \
@@ -43,29 +70,23 @@ python 02-website-scraper/scraper.py https://books.toscrape.com/ \
   --output output/books_sample.xlsx
 ```
 
-The scraper limits page count, request time, response size and redirects. It blocks non-public DNS destinations and cross-domain pagination/redirects by default. It does not bypass authentication, paywalls, CAPTCHAs, rate limits or other access controls. It does not automatically enforce robots.txt; operators must check site rules and terms. DNS validation is a defensive layer, not a substitute for network-level egress controls in a hosted multi-customer service.
+## Security and operational boundaries
 
-## Data handling and security
+- Configure non-empty application credentials and a strong secret key.
+- Put the application behind HTTPS when accessed beyond a local development environment.
+- The current login is single-operator HTTP Basic Authentication, not customer accounts or tenant isolation.
+- Define retention and deletion policies before storing customer files.
+- Add encrypted storage, backup/restore, rate limiting, structured redacted audit logs, queue durability and worker supervision before production.
+- Do not commit customer data, personal data, credentials, cookies, API keys or session tokens.
+- Use separate job directories; do not reuse customer output paths.
 
-- Use synthetic examples in this public repository. Never commit customer files, personal data, credentials, cookies, API keys or session tokens.
-- Store secrets in a hosting platform secret manager/environment settings; never pass them as command-line arguments or write them to logs.
-- Restrict access to customer uploads and reports; define retention/deletion periods before accepting production data.
-- Obtain permission for website collection, minimise fields and avoid sensitive/personal data unless there is a lawful basis and explicit scope.
-- Use a separate output directory per customer/job. Do not reuse shared writable paths.
-- Review website terms, robots.txt, privacy obligations and rate limits. Stop if access is denied or the site owner objects.
+## Tests
 
-## Reproducibility and examples
+```bash
+python -m pytest -q
+```
 
-- Synthetic input: `sample-data/messy_customers.csv`
-- Illustrative reconciliation: `sample-data/expected_cleaning_summary.json`
-- Automated tests: `tests/`
-- Run tests: `python -m pytest -v`
-
-The sample summary is illustrative; generated timestamps and local paths are intentionally excluded.
-
-## Release checklist
-
-Before selling either project as a managed service, run the suite in a clean environment, execute sample commands, inspect generated CSV/XLSX files, verify row reconciliation and test with a customer-approved fixture. For production hosting, add authenticated uploads, tenant isolation, encrypted storage, retention controls, audit logging with redaction, backup/restore tests, egress filtering and operational monitoring.
+The web application tests cover health checks, authentication, dashboard rendering, job API access and invalid requests. End-to-end execution of both processing modules through the background worker must also be verified in Codespaces before deployment.
 
 ## License
 
