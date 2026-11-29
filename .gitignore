@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 venv/
 output/
+instance/
 *.log
 .env
 .vscode/
