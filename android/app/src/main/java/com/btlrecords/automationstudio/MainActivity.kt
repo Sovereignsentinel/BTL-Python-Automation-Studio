@@ -2,9 +2,13 @@ package com.btlrecords.automationstudio
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -17,6 +21,8 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var progress: ProgressBar
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val filePickerRequest = 4102
     private val appUrl = "https://btl-python-automation-studio.onrender.com/"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +43,35 @@ class MainActivity : Activity() {
         web.settings.domStorageEnabled = true
         web.settings.loadsImagesAutomatically = true
         web.settings.allowFileAccess = false
-        web.settings.allowContentAccess = false
+        web.settings.allowContentAccess = true
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                        "text/csv",
+                        "application/vnd.ms-excel",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    ))
+                }
+                return try {
+                    startActivityForResult(Intent.createChooser(intent, "Choose CSV or Excel file"), filePickerRequest)
+                    true
+                } catch (error: Exception) {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = null
+                    Toast.makeText(this@MainActivity, "Unable to open file picker", Toast.LENGTH_LONG).show()
+                    false
+                }
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = ProgressBar.VISIBLE
@@ -62,6 +96,18 @@ class MainActivity : Activity() {
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(appUrl)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == filePickerRequest) {
+            val result = if (resultCode == RESULT_OK) {
+                data?.data?.let { arrayOf(it) }
+            } else null
+            filePathCallback?.onReceiveValue(result)
+            filePathCallback = null
+        }
     }
 
     private fun showLogin(handler: HttpAuthHandler?) {
@@ -102,6 +148,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        filePathCallback?.onReceiveValue(null)
+        filePathCallback = null
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
