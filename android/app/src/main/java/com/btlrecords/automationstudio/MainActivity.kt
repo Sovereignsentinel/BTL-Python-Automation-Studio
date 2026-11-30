@@ -59,14 +59,11 @@ class MainActivity : Activity() {
             ): Boolean {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
+                    // Let Android's document provider expose downloaded files even when
+                    // Samsung My Files reports a non-standard CSV MIME type.
                     type = "*/*"
-                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                        "text/csv",
-                        "application/vnd.ms-excel",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    ))
                 }
                 return try {
                     startActivityForResult(Intent.createChooser(intent, "Choose CSV or Excel file"), filePickerRequest)
