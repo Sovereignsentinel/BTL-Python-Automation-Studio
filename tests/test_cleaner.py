@@ -112,3 +112,32 @@ def test_original_dataframe_is_not_mutated():
     cleaner.clean_dataframe(source)
 
     pd.testing.assert_frame_equal(source, before)
+
+
+
+def test_expected_five_row_email_validation_rejects_both_malformed_addresses():
+    source = pd.DataFrame(
+        {
+            "name": ["Ada", "Grace", "Edsger", "Alan", "Katherine"],
+            "email": [
+                "ada@example.com",
+                "grace.hopper@example.org",
+                "edsger@example.net",
+                "alan.example.com",
+                "katherine@@example.com",
+            ],
+        }
+    )
+    cleaned, rejected, stats = cleaner.clean_dataframe(
+        source, validate_email=True, email_column="email"
+    )
+    assert cleaned["name"].tolist() == ["Ada", "Grace", "Edsger"]
+    assert rejected["name"].tolist() == ["Alan", "Katherine"]
+    assert stats == {
+        "rows_read": 5,
+        "duplicates_removed": 0,
+        "invalid_emails": 2,
+        "rows_written": 3,
+        "rows_rejected": 2,
+        "rows_accounted_for": 5,
+    }
