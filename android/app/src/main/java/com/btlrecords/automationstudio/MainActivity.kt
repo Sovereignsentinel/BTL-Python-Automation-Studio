@@ -2,11 +2,15 @@ package com.btlrecords.automationstudio
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -17,11 +21,14 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var progress: ProgressBar
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var operatorUsername: String? = null
+    private var operatorPassword: String? = null
     private val filePickerRequest = 4102
     private val appUrl = "https://btl-python-automation-studio.onrender.com/"
 
@@ -72,6 +79,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+        web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            startAuthenticatedDownload(url, userAgent, contentDisposition, mimeType)
+        }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = ProgressBar.VISIBLE
@@ -96,6 +106,55 @@ class MainActivity : Activity() {
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(appUrl)
+    }
+
+    private fun startAuthenticatedDownload(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?
+    ) {
+        try {
+            val uri = Uri.parse(url)
+            if (uri.scheme != "https" || uri.host != "btl-python-automation-studio.onrender.com") {
+                Toast.makeText(this, "Blocked download from an untrusted host", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            val username = operatorUsername
+            val password = operatorPassword
+            if (username.isNullOrEmpty() || password.isNullOrEmpty()) {
+                Toast.makeText(this, "Please sign in again before downloading", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            val guessedName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            val baseName = File(guessedName).name
+            val dot = baseName.lastIndexOf('.')
+            val uniqueName = if (dot > 0) {
+                baseName.substring(0, dot) + "-" + System.currentTimeMillis() + baseName.substring(dot)
+            } else {
+                baseName + "-" + System.currentTimeMillis()
+            }
+
+            val request = DownloadManager.Request(uri).apply {
+                val credentials = "$username:$password"
+                val auth = Base64.encodeToString(credentials.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                addRequestHeader("Authorization", "Basic $auth")
+                if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
+                addRequestHeader("Cache-Control", "no-cache")
+                setTitle(uniqueName)
+                setDescription("BTL Automation Studio export")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setMimeType(mimeType ?: "application/octet-stream")
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, uniqueName)
+            }
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
+            Toast.makeText(this, "Download started. Check Notifications or Downloads.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Unable to start download: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
@@ -131,7 +190,11 @@ class MainActivity : Activity() {
                 if (user.text.isNullOrBlank() || pass.text.isNullOrBlank()) {
                     Toast.makeText(this, "Enter both fields", Toast.LENGTH_SHORT).show()
                     handler?.cancel()
-                } else handler?.proceed(user.text.toString(), pass.text.toString())
+                } else {
+                    operatorUsername = user.text.toString()
+                    operatorPassword = pass.text.toString()
+                    handler?.proceed(operatorUsername, operatorPassword)
+                }
             }
             .setNegativeButton("Cancel") { _, _ -> handler?.cancel() }
             .setOnCancelListener { handler?.cancel() }
@@ -148,6 +211,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        operatorPassword = null
+        operatorUsername = null
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         if (::web.isInitialized) web.destroy()
