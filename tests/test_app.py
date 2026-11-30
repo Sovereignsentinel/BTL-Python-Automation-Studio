@@ -1,4 +1,5 @@
 from pathlib import Path
+import io
 
 import app as studio
 
@@ -68,3 +69,52 @@ def test_download_does_not_expose_unknown_job(tmp_path):
         auth=("operator", "test-password"),
     )
     assert response.status_code == 404
+
+
+
+def test_cleaner_upload_route_passes_email_validation_options(tmp_path, monkeypatch):
+    client = make_client(tmp_path)
+    auth = ("operator", "test-password")
+    dashboard = client.get("/", auth=auth)
+    assert dashboard.status_code == 200
+    with client.session_transaction() as session:
+        csrf = session["csrf"]
+
+    # Run the submitted background task synchronously so this route test is deterministic.
+    monkeypatch.setattr(
+        studio.EXECUTOR,
+        "submit",
+        lambda function, *args, **kwargs: function(*args, **kwargs),
+    )
+    csv_data = (
+        "name,email\\n"
+        "Ada,ada@example.com\\n"
+        "Grace,grace.hopper@example.org\\n"
+        "Edsger,edsger@example.net\\n"
+        "Alan,alan.example.com\\n"
+        "Katherine,katherine@@example.com\\n"
+    )
+    response = client.post(
+        "/jobs/cleaner",
+        data={
+            "csrf_token": csrf,
+            "validate_email": "on",
+            "email_column": "email",
+            "file": (io.BytesIO(csv_data.encode("utf-8")), "email-test.csv"),
+        },
+        content_type="multipart/form-data",
+        auth=auth,
+    )
+    assert response.status_code == 302
+
+    with studio.connect(Path(client.application.config["DB_PATH"])) as db:
+        job = db.execute("SELECT * FROM jobs").fetchone()
+    assert job is not None
+    assert job["status"] == "completed"
+    import json
+    summary = json.loads(job["result_json"])
+    assert summary["rows_read"] == 5
+    assert summary["rows_written"] == 3
+    assert summary["rows_rejected"] == 2
+    assert summary["invalid_emails"] == 2
+    assert summary["rows_accounted_for"] == 5
