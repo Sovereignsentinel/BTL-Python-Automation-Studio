@@ -66,9 +66,13 @@ def clean_dataframe(
         if selected is None:
             selected = next((name for name in ("email", "email_address") if name in frame.columns), None)
         if selected not in frame.columns:
+            detected = ", ".join(repr(name) for name in frame.columns) or "(no columns detected)"
+            requested = repr(selected) if selected else "(automatic detection)"
             raise ValueError(
-                "Email validation requested but no matching column was found. "
-                "Use --email-column with the source column name."
+                "Email validation could not match a column. "
+                f"Requested email column: {requested}. "
+                f"Detected source columns: {detected}. "
+                "Check the uploaded file's header row and the Email column setting."
             )
         values = frame[selected].fillna("").astype(str)
         valid_mask = values.map(lambda value: bool(EMAIL_PATTERN.fullmatch(value)))
