@@ -54,7 +54,7 @@ def test_disambiguates_duplicate_normalized_column_names():
 
 
 def test_email_validation_requires_a_matching_column():
-    with pytest.raises(ValueError, match="no matching column"):
+    with pytest.raises(ValueError, match="could not match a column"):
         cleaner.clean_dataframe(
             pd.DataFrame({"Name": ["Ada"]}),
             validate_email=True,
