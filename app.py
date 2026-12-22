@@ -1,6 +1,7 @@
 """Monitorable web application for BTL Python Automation Studio."""
 from __future__ import annotations
 import hmac, importlib.util, json, os, secrets, sqlite3, time, uuid
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from functools import wraps
@@ -12,6 +13,7 @@ from werkzeug.utils import secure_filename
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("BTL_DATA_DIR", ROOT / "instance")).resolve()
 EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="btl-job")
+JOB_SLOTS = threading.BoundedSemaphore(10)  # 2 active workers + at most 8 waiting jobs
 PAGE = r"""
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BTL Automation Studio</title>
 <style>
@@ -59,6 +61,36 @@ def new_job(path,module,input_path=None):
     jid=uuid.uuid4().hex
     with connect(path) as db: db.execute("INSERT INTO jobs(id,module,status,created_at,message,input_path) VALUES(?,?,?,?,?,?)",(jid,module,"queued",now(),"Waiting for a worker",str(input_path) if input_path else None))
     return jid
+def enqueue_job(app, jid, handler):
+    """Submit with a bounded in-process queue; reject overload instead of growing memory use."""
+    if not JOB_SLOTS.acquire(blocking=False):
+        update_job(Path(app.config["DB_PATH"]), jid, status="failed",
+                   finished_at=now(), message="Worker queue is full; retry later",
+                   log_text="Job was not started because the in-process queue reached its limit.")
+        return False
+
+    def guarded():
+        try:
+            run_job(app, jid, handler)
+        finally:
+            JOB_SLOTS.release()
+
+    try:
+        EXECUTOR.submit(guarded)
+    except Exception:
+        JOB_SLOTS.release()
+        raise
+    return True
+
+
+def host_is_allowlisted(host, allowed_hosts):
+    """Require an exact, explicitly configured hostname; no implicit wildcard domains."""
+    normalized = (host or "").rstrip(".").lower()
+    return bool(normalized) and normalized in {
+        item.rstrip(".").lower() for item in allowed_hosts if item.strip()
+    }
+
+
 def run_job(app,jid,handler):
     db=Path(app.config["DB_PATH"]); start=time.monotonic()
     update_job(db,jid,status="running",started_at=now(),message="Processing",log_text="Job started")
@@ -72,7 +104,7 @@ def run_job(app,jid,handler):
 
 def create_app(test_config=None):
     app=Flask(__name__)
-    app.config.update(SECRET_KEY=os.environ.get("APP_SECRET_KEY") or secrets.token_hex(32),MAX_CONTENT_LENGTH=10*1024*1024,DB_PATH=str(DATA_DIR/"studio.sqlite3"),JOBS_DIR=str(DATA_DIR/"jobs"),AUTH_USERNAME=os.environ.get("APP_USERNAME",""),AUTH_PASSWORD=os.environ.get("APP_PASSWORD",""),TESTING=False)
+    app.config.update(SECRET_KEY=os.environ.get("APP_SECRET_KEY") or secrets.token_hex(32),MAX_CONTENT_LENGTH=10*1024*1024,DB_PATH=str(DATA_DIR/"studio.sqlite3"),JOBS_DIR=str(DATA_DIR/"jobs"),AUTH_USERNAME=os.environ.get("APP_USERNAME",""),AUTH_PASSWORD=os.environ.get("APP_PASSWORD",""),SCRAPER_ALLOWED_HOSTS={h.strip().lower() for h in os.environ.get("BTL_SCRAPER_ALLOWED_HOSTS","").split(",") if h.strip()},TESTING=False)
     if test_config: app.config.update(test_config)
     init_db(Path(app.config["DB_PATH"])); Path(app.config["JOBS_DIR"]).mkdir(parents=True,exist_ok=True)
     def protected(fn):
@@ -113,13 +145,18 @@ def create_app(test_config=None):
             if validate: reject=folder/("rejected"+ext); cleaner.write_output(rejected,reject)
             summary={"module":"cleaner","source_file":filename,**counts}; summary_file=folder/"summary.json"; summary_file.write_text(json.dumps(summary,indent=2),encoding="utf-8")
             return {"summary":summary,"output_path":out,"rejected_path":reject,"summary_path":summary_file}
-        EXECUTOR.submit(run_job,app,jid,handler); flash("Cleaner job "+jid[:8]+" queued."); return redirect(url_for("dashboard"))
+        if not enqueue_job(app,jid,handler):
+            flash("Worker queue is full. Retry when an active job finishes.")
+            return redirect(url_for("dashboard")), 503
+        flash("Cleaner job "+jid[:8]+" queued."); return redirect(url_for("dashboard"))
     @app.post("/jobs/scraper")
     @protected
     def submit_scraper():
         if not valid_csrf(): abort(400,"Invalid form token")
         url=request.form.get("url","").strip(); parsed=urlparse(url)
         if parsed.scheme not in {"http","https"} or not parsed.hostname: abort(400,"Enter a complete HTTP or HTTPS URL")
+        if not host_is_allowlisted(parsed.hostname, app.config["SCRAPER_ALLOWED_HOSTS"]):
+            abort(403, "This hostname is not on the operator's scraper allowlist. Configure BTL_SCRAPER_ALLOWED_HOSTS with exact approved hostnames.")
         try:
             fields=scraper.parse_fields([x.strip() for x in request.form.get("fields","").splitlines() if x.strip()])
             pages=int(request.form.get("max_pages","1"))
@@ -132,7 +169,10 @@ def create_app(test_config=None):
             out=folder/"scraped_data.csv"; scraper.save_results(rows,out)
             summary={"module":"scraper","source_host":parsed.hostname,**counts}; summary_file=folder/"summary.json"; summary_file.write_text(json.dumps(summary,indent=2),encoding="utf-8")
             return {"summary":summary,"output_path":out,"summary_path":summary_file}
-        EXECUTOR.submit(run_job,app,jid,handler); flash("Scraper job "+jid[:8]+" queued."); return redirect(url_for("dashboard"))
+        if not enqueue_job(app,jid,handler):
+            flash("Worker queue is full. Retry when an active job finishes.")
+            return redirect(url_for("dashboard")), 503
+        flash("Scraper job "+jid[:8]+" queued."); return redirect(url_for("dashboard"))
     @app.get("/api/jobs")
     @protected
     def api_jobs():
