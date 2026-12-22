@@ -12,6 +12,7 @@ def make_client(tmp_path):
         "AUTH_PASSWORD": "test-password",
         "DB_PATH": str(tmp_path / "studio.sqlite3"),
         "JOBS_DIR": str(tmp_path / "jobs"),
+        "SCRAPER_ALLOWED_HOSTS": {"example.com"},
     })
     return application.test_client()
 
@@ -118,3 +119,31 @@ def test_cleaner_upload_route_passes_email_validation_options(tmp_path, monkeypa
     assert summary["rows_rejected"] == 2
     assert summary["invalid_emails"] == 2
     assert summary["rows_accounted_for"] == 5
+
+
+
+def test_scraper_host_allowlist_requires_exact_hostname():
+    assert studio.host_is_allowlisted("example.com", {"example.com"})
+    assert studio.host_is_allowlisted("EXAMPLE.COM.", {"example.com"})
+    assert not studio.host_is_allowlisted("sub.example.com", {"example.com"})
+    assert not studio.host_is_allowlisted("example.com.evil.test", {"example.com"})
+    assert not studio.host_is_allowlisted("example.com", set())
+
+
+def test_scraper_submission_rejects_host_not_on_operator_allowlist(tmp_path):
+    client = make_client(tmp_path)
+    auth = ("operator", "test-password")
+    client.get("/", auth=auth)
+    with client.session_transaction() as session:
+        csrf = session["csrf"]
+    response = client.post(
+        "/jobs/scraper",
+        data={
+            "csrf_token": csrf,
+            "url": "https://not-approved.example/catalog",
+            "fields": "title=h1",
+            "max_pages": "1",
+        },
+        auth=auth,
+    )
+    assert response.status_code == 403
