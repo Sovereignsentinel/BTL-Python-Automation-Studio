@@ -87,12 +87,12 @@ def test_cleaner_upload_route_passes_email_validation_options(tmp_path, monkeypa
         lambda function, *args, **kwargs: function(*args, **kwargs),
     )
     csv_data = (
-        "name,email\\n"
-        "Ada,ada@example.com\\n"
-        "Grace,grace.hopper@example.org\\n"
-        "Edsger,edsger@example.net\\n"
-        "Alan,alan.example.com\\n"
-        "Katherine,katherine@@example.com\\n"
+        "name,email\n"
+        "Ada,ada@example.com\n"
+        "Grace,grace.hopper@example.org\n"
+        "Edsger,edsger@example.net\n"
+        "Alan,alan.example.com\n"
+        "Katherine,katherine@@example.com\n"
     )
     response = client.post(
         "/jobs/cleaner",
