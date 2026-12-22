@@ -10,7 +10,7 @@ A monitorable web application bringing two independent Python automation engines
 
 The web dashboard provides:
 - Separate Data Cleaner and Public Website Extractor workflows.
-- Background job execution so a submitted task does not hold the browser request open.
+- Background job execution so a submitted task does not hold the browser request open. The in-process queue is bounded to 10 total active/waiting jobs and rejects overload.
 - Live dashboard polling for queued, running, completed and failed jobs.
 - SQLite-backed job history, timestamps, durations, result summaries and execution logs.
 - Per-job output folders and controlled downloads.
@@ -52,7 +52,7 @@ Accepts CSV, XLSX and XLS uploads. Optional controls enable email syntax validat
 
 ## Public Website Extractor
 
-Accepts a public HTTP/HTTPS URL, CSS selectors and a page limit. Provide one field per line using `name=CSS_SELECTOR`. Collection must be authorised. Review site terms, robots.txt, privacy obligations and rate limits. The scraper does not bypass authentication, paywalls, CAPTCHAs or access controls. Its DNS checks are not a complete SSRF boundary; hosted deployments still require network-level outbound filtering and an approved-host policy.
+Accepts a public HTTP/HTTPS URL, CSS selectors and a page limit. Provide one field per line using `name=CSS_SELECTOR`. Collection must be authorised. Review site terms, robots.txt, privacy obligations and rate limits. The scraper does not bypass authentication, paywalls, CAPTCHAs or access controls. The web dashboard requires an exact operator-managed hostname allowlist via `BTL_SCRAPER_ALLOWED_HOSTS` (comma-separated; no wildcard matching). An empty allowlist denies all dashboard scraping. DNS checks are not a complete SSRF boundary and remain vulnerable to DNS rebinding between validation and connection; hosted deployments must additionally enforce network-level egress restrictions that block loopback, private, link-local, metadata and other non-public destinations.
 
 ## Existing command-line tools
 
@@ -76,7 +76,7 @@ python 02-website-scraper/scraper.py https://books.toscrape.com/ \
 - Put the application behind HTTPS when accessed beyond a local development environment.
 - The current login is single-operator HTTP Basic Authentication, not customer accounts or tenant isolation.
 - Define retention and deletion policies before storing customer files.
-- Add encrypted storage, backup/restore, rate limiting, structured redacted audit logs, queue durability and worker supervision before production.
+- Add encrypted storage, backup/restore, rate limiting, structured redacted audit logs, a durable external queue and separately supervised workers before production. The current bounded executor is process-local: queued/running work can be lost on process restart or deployment.
 - Do not commit customer data, personal data, credentials, cookies, API keys or session tokens.
 - Use separate job directories; do not reuse customer output paths.
 
